@@ -15,4 +15,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --check src/index.mjs && node --check src/http.mjs
+      - run: npm audit --json > audit.json || true
+      - run: node -e "const a=require('./audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, v.range, JSON.stringify(v.fixAvailable))"
       - run: npm test
