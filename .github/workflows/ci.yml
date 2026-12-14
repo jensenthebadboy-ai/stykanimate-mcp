@@ -4,6 +4,8 @@ on:
     branches: ["main", "railway-remote-http"]
   pull_request:
     branches: ["main"]
+permissions:
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,7 +16,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit fix
+      - run: npm audit --audit-level=high
       - run: node --check src/index.mjs && node --check src/http.mjs
-      - run: npm audit --json > audit.json || true
-      - run: node -e "const a=require('./audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, v.range, JSON.stringify(v.fixAvailable))"
       - run: npm test
+      - name: Commit patched dependency lockfile
+        if: github.event_name == 'push' && github.ref == 'refs/heads/railway-remote-http'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Fix vulnerable transitive dependencies"
+            git push
+          fi
