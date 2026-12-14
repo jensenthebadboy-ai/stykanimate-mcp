@@ -1,5 +1,8 @@
 import {createServer} from 'node:http';
-import {randomUUID, timingSafeEqual} from 'node:crypto';
+import {createHmac, randomUUID, timingSafeEqual} from 'node:crypto';
+import {createReadStream} from 'node:fs';
+import {stat} from 'node:fs/promises';
+import path from 'node:path';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 
 const MAX_BODY = 5 * 1024 * 1024;
@@ -33,6 +36,20 @@ function sendJson(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+export function createDownloadUrl(filePath) {
+  const root = path.resolve(process.env.STYK_OUTPUT_DIR || process.cwd());
+  const absolute = path.resolve(filePath);
+  const relative = path.relative(root, absolute);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Downloads must be saved inside STYK_OUTPUT_DIR.');
+  const secret = process.env.MCP_AUTH_TOKEN;
+  const expires = Math.floor(Date.now() / 1000) + 20 * 60;
+  const signature = createHmac('sha256', secret).update(`${relative}:${expires}`).digest('hex');
+  let base = process.env.PUBLIC_BASE_URL || process.env.RAILWAY_PUBLIC_DOMAIN || '';
+  if (base && !/^https?:\\/\\//i.test(base)) base = `https://${base}`;
+  if (!base) return undefined;
+  return `${base.replace(/\\/$/, '')}/files/${relative.split(path.sep).map(encodeURIComponent).join('/')}?expires=${expires}&sig=${signature}`;
+}
+
 export async function startHttpMcp(createMcpServer) {
   const secret = process.env.MCP_AUTH_TOKEN;
   if (!secret || secret.length < 32) {
@@ -43,6 +60,33 @@ export async function startHttpMcp(createMcpServer) {
     const url = new URL(req.url || '/', 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/healthz') {
       return sendJson(res, 200, {ok: true, service: 'stykanimate-mcp'});
+    }
+    if (url.pathname.startsWith('/files/')) {
+      if (req.method !== 'GET') return sendJson(res, 405, {error: 'Method not allowed'});
+      try {
+        const relative = url.pathname.slice('/files/').split('/').map(decodeURIComponent).join(path.sep);
+        const root = path.resolve(process.env.STYK_OUTPUT_DIR || process.cwd());
+        const target = path.resolve(root, relative);
+        const rel = path.relative(root, target);
+        const expires = Number(url.searchParams.get('expires'));
+        const supplied = url.searchParams.get('sig') || '';
+        const expected = createHmac('sha256', secret).update(`${rel}:${expires}`).digest('hex');
+        const a = Buffer.from(supplied), b = Buffer.from(expected);
+        if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !Number.isSafeInteger(expires) ||
+            expires < Math.floor(Date.now() / 1000) || expires > Math.floor(Date.now() / 1000) + 25 * 60 ||
+            a.length !== b.length || !timingSafeEqual(a, b)) return sendJson(res, 403, {error: 'Invalid or expired download link'});
+        const info = await stat(target);
+        if (!info.isFile()) return sendJson(res, 404, {error: 'File not found'});
+        const name = path.basename(target).replace(/["\\\\r\\n]/g, '_');
+        const type = name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.webm') ? 'video/webm' :
+          name.endsWith('.gif') ? 'image/gif' : name.endsWith('.styk') ? 'application/octet-stream' : 'application/octet-stream';
+        res.writeHead(200, {'content-type': type, 'content-length': info.size,
+          'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'private, no-store'});
+        createReadStream(target).pipe(res);
+      } catch {
+        return sendJson(res, 404, {error: 'File not found'});
+      }
+      return;
     }
     if (url.pathname !== '/mcp') return sendJson(res, 404, {error: 'Not found'});
     if (!['GET', 'POST', 'DELETE'].includes(req.method || '')) {
