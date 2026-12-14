@@ -110,6 +110,8 @@ shop, orders, pays and carries his groceries home.
 | `STYK_BROWSER_PATH`, `STYK_BROWSER_CHANNEL` | Which browser to use |
 | `STYK_FFMPEG`, `STYK_PYTHON` | ffmpeg and Python executables |
 | `STYK_HEADED=1` | Show the browser window while debugging |
+| `MAX_UPLOAD_BYTES` | Maximum upload size in bytes (default 104857600; hard maximum 524288000) |
+| `MAX_CONCURRENT_UPLOADS` | Simultaneous streamed uploads (default 2; maximum 5) |
 
 ## How it works
 
@@ -163,6 +165,12 @@ between replicas, so keep this service at one replica unless session storage is 
    `https://<your-railway-domain>/mcp`.
 6. Provide the endpoint and bearer token only to an MCP client that supports remote Streamable HTTP
    with bearer authentication.
+
+### Mobile file uploads
+
+Open `https://<your-railway-domain>/upload` in your Android browser. Enter the same `MCP_AUTH_TOKEN` used by the MCP endpoint, choose a file, and upload it. The page keeps the token only in its current page memory; it does not write it to browser storage. Uploads are streamed to the persistent volume under `/data/outputs/uploads` and return a relative path such as `uploads/<generated-id>.mp3`, which can be used as an input path in StykAnimate tools. The original filename is metadata only; the stored filename is a random ID to prevent collisions and path traversal.
+
+The default maximum is 100 MiB per file and two concurrent uploads. Supported extensions are MP3, WAV, OGG, M4A, PNG, JPG/JPEG, WEBP, STYK, PIV and STK. Common media formats receive basic file-signature checks; project formats are extension-checked. The upload route requires the bearer token, rejects oversized files and writes to a temporary file before atomically moving a completed upload into place. Do not expose or share the token. Keep the Railway volume mounted at `/data`; uploads are not retained if the service filesystem is ephemeral.
 
 The Railway deployment is not automatically connected to Grok. Confirm that the specific Grok client
 supports custom remote MCP servers and bearer-token headers before entering the endpoint.
