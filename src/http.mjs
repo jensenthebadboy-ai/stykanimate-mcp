@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {timingSafeEqual} from 'node:crypto';
+import {randomUUID, timingSafeEqual} from 'node:crypto';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 
 const MAX_BODY = 5 * 1024 * 1024;
@@ -67,7 +67,7 @@ export async function startHttpMcp(mcpServer) {
         if (sessions.size >= MAX_SESSIONS) return sendJson(res, 503, {error: 'The single MCP client slot is already in use'});
         let transport;
         transport = new StreamableHTTPServerTransport({
-          sessionIdGenerator: () => crypto.randomUUID(),
+          sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: id => sessions.set(id, {transport, lastActive: Date.now()}),
         });
         transport.onclose = () => {
