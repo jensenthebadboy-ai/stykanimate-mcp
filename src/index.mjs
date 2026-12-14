@@ -218,6 +218,7 @@ if (process.env.MCP_TRANSPORT === 'http') {
   await startHttpMcp(createMcpServer);
 } else {
   process.stdin.on('close', shutdown);
+  const server = await createMcpServer();
   await server.connect(new StdioServerTransport());
 }
 // Fetch the app in the background so the first tool call does not wait for the download.
