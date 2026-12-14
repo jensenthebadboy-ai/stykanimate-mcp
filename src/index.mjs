@@ -169,12 +169,26 @@ tool('export_video', {
     format: z.enum(['mp4', 'webm', 'gif']).optional(),
     sound: z.boolean().optional().describe('Include audio (default true)'),
   },
-}, async ({out, preset, format, sound}) => text(await (await editor()).session.exportVideo({out: outputPath(out), preset, format, sound})));
+}, async ({out, preset, format, sound}) => {
+  const result = await (await editor()).session.exportVideo({out: outputPath(out), preset, format, sound});
+  if (process.env.MCP_TRANSPORT === 'http') {
+    const {createDownloadUrl} = await import('./http.mjs');
+    result.downloadUrl = createDownloadUrl(result.path);
+  }
+  return text(result);
+});
 
 tool('save_project', {
   description: 'Save the open animation as a StykAnimate .styk project, which opens in the app for hand editing.',
   inputSchema: {out: z.string().describe('Output path ending in .styk')},
-}, async ({out}) => text(await (await editor()).session.save(outputPath(out))));
+}, async ({out}) => {
+  const result = await (await editor()).session.save(outputPath(out));
+  if (process.env.MCP_TRANSPORT === 'http') {
+    const {createDownloadUrl} = await import('./http.mjs');
+    result.downloadUrl = createDownloadUrl(result.path);
+  }
+  return text(result);
+});
 
 await registerSkillPrompts(server);
   return server;
