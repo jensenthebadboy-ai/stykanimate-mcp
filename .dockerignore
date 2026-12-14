@@ -1,0 +1,11 @@
+node_modules
+.git
+.github
+.env
+.env.*
+*.log
+out
+outputs
+.cache
+coverage
+.DS_Store
