@@ -20,7 +20,7 @@ async function editor() {
   session ??= new AppSession();
   return {session, buildAnimation};
 }
-const server = new McpServer({name: 'stykanimate', version: '0.1.0'});
+async function createMcpServer() {\n  const server = new McpServer({name: 'stykanimate', version: '0.1.0'});
 
 // One editor page: tool calls run one at a time.
 let queue = Promise.resolve();
@@ -175,7 +175,7 @@ tool('save_project', {
   inputSchema: {out: z.string().describe('Output path ending in .styk')},
 }, async ({out}) => text(await (await editor()).session.save(outputPath(out))));
 
-await registerSkillPrompts(server);
+await registerSkillPrompts(server);\n  return server;\n}
 
 const shutdown = async () => { await session?.close(); process.exit(0); };
 process.on('SIGINT', shutdown);
@@ -183,7 +183,7 @@ process.on('SIGTERM', shutdown);
 
 if (process.env.MCP_TRANSPORT === 'http') {
   const {startHttpMcp} = await import('./http.mjs');
-  await startHttpMcp(server);
+  await startHttpMcp(createMcpServer);
 } else {
   process.stdin.on('close', shutdown);
   await server.connect(new StdioServerTransport());
