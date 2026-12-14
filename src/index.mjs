@@ -26,7 +26,17 @@ async function createMcpServer() {
 // One editor page: tool calls run one at a time.
 let queue = Promise.resolve();
 const serial = work => { const run = queue.then(work, work); queue = run.catch(() => {}); return run; };
-const outputPath = file => path.resolve(process.env.STYK_OUTPUT_DIR ?? process.cwd(), file);
+const outputRoot = path.resolve(process.env.STYK_OUTPUT_DIR ?? process.cwd());
+const confinedPath = (file, root, label) => {
+  const resolved = path.resolve(root, file);
+  const relative = path.relative(root, resolved);
+  if (process.env.MCP_TRANSPORT === 'http' && (!relative || relative.startsWith('..') || path.isAbsolute(relative))) {
+    throw new Error(`${label} must be inside the configured data directory.`);
+  }
+  return resolved;
+};
+const outputPath = file => confinedPath(file, outputRoot, 'Output path');
+const inputPath = file => confinedPath(file, outputRoot, 'Input path');
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
 const failure = error => ({isError: true, content: [{type: 'text', text: `${error.message}${session?.pageErrors.length ? `\nApp errors: ${session.pageErrors.slice(-3).join(' | ')}` : ''}`}]});
 const tool = (name, config, handler) => server.registerTool(name, config, args => serial(async () => {
@@ -140,7 +150,7 @@ tool('build_animation', {
 tool('open_project', {
   description: 'Open an existing .styk, .piv, .stk or Stick Nodes file in the headless editor, for preview or export.',
   inputSchema: {path: z.string()},
-}, async ({path: file}) => text(await (await editor()).session.open(path.resolve(file))));
+}, async ({path: file}) => text(await (await editor()).session.open(inputPath(file))));
 
 tool('project_info', {
   description: 'The open animation: canvas, fps, length, keyframes, figures and audio clips.',
