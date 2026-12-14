@@ -10,9 +10,9 @@ const MAX_SESSIONS = 5;
 const sessions = new Map();
 
 function authorized(req, secret) {
-  const match = /^Bearer ([^\\s]+)$/.exec(req.headers.authorization || '');
-  if (!match) return false;
-  const supplied = Buffer.from(match[1]);
+  const parts = String(req.headers.authorization || '').split(' ');
+  if (parts.length !== 2 || parts[0] !== 'Bearer' || !parts[1]) return false;
+  const supplied = Buffer.from(parts[1]);
   const expected = Buffer.from(secret);
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
@@ -45,9 +45,10 @@ export function createDownloadUrl(filePath) {
   const expires = Math.floor(Date.now() / 1000) + 20 * 60;
   const signature = createHmac('sha256', secret).update(`${relative}:${expires}`).digest('hex');
   let base = process.env.PUBLIC_BASE_URL || process.env.RAILWAY_PUBLIC_DOMAIN || '';
-  if (base && !/^https?:\\/\\//i.test(base)) base = `https://${base}`;
+  if (base && !base.startsWith('https://') && !base.startsWith('http://')) base = `https://${base}`;
   if (!base) return undefined;
-  return `${base.replace(/\\/$/, '')}/files/${relative.split(path.sep).map(encodeURIComponent).join('/')}?expires=${expires}&sig=${signature}`;
+  if (base.endsWith('/')) base = base.slice(0, -1);
+  return `${base}/files/${relative.split(path.sep).map(encodeURIComponent).join('/')}?expires=${expires}&sig=${signature}`;
 }
 
 export async function startHttpMcp(createMcpServer) {
@@ -77,7 +78,7 @@ export async function startHttpMcp(createMcpServer) {
             a.length !== b.length || !timingSafeEqual(a, b)) return sendJson(res, 403, {error: 'Invalid or expired download link'});
         const info = await stat(target);
         if (!info.isFile()) return sendJson(res, 404, {error: 'File not found'});
-        const name = path.basename(target).replace(/["\\\\r\\n]/g, '_');
+        const name = path.basename(target).replaceAll('"', '_').replaceAll(String.fromCharCode(13), '_').replaceAll(String.fromCharCode(10), '_');
         const type = name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.webm') ? 'video/webm' :
           name.endsWith('.gif') ? 'image/gif' : name.endsWith('.styk') ? 'application/octet-stream' : 'application/octet-stream';
         res.writeHead(200, {'content-type': type, 'content-length': info.size,
