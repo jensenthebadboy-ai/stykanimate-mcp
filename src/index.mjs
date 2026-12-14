@@ -20,12 +20,12 @@ async function editor() {
   session ??= new AppSession();
   return {session, buildAnimation};
 }
+let queue = Promise.resolve();
+const serial = work => { const run = queue.then(work, work); queue = run.catch(() => {}); return run; };
+
 async function createMcpServer() {
   const server = new McpServer({name: 'stykanimate', version: '0.1.0'});
 
-// One editor page: tool calls run one at a time.
-let queue = Promise.resolve();
-const serial = work => { const run = queue.then(work, work); queue = run.catch(() => {}); return run; };
 const outputRoot = path.resolve(process.env.STYK_OUTPUT_DIR ?? process.cwd());
 const confinedPath = (file, root, label) => {
   const resolved = path.resolve(root, file);
