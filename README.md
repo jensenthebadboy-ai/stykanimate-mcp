@@ -145,11 +145,12 @@ server over the MCP Streamable HTTP protocol at `/mcp`. The HTTP endpoint requir
 - `MCP_AUTH_TOKEN`: generate a unique random secret of at least 32 characters and set it in the
   hosting provider's private Variables/Secrets panel. Never commit it to Git.
 - `PORT`: supplied automatically by Railway; the container defaults to 8080 locally.
+- `PUBLIC_BASE_URL` (optional): the public HTTPS service URL used to create temporary download links;
+  Railway's `RAILWAY_PUBLIC_DOMAIN` is used automatically when available.
 
 The public `/healthz` endpoint is intended only for platform health checks. All MCP methods at
-`/mcp` require `Authorization: Bearer <MCP_AUTH_TOKEN>`. The current remote adapter intentionally
-allows one active MCP client session per container; deploy a separate service/container for another
-client. Do not scale this single-session build to multiple replicas.
+`/mcp` require `Authorization: Bearer <MCP_AUTH_TOKEN>`. The remote adapter supports up to five in-memory MCP sessions per container. Sessions are not shared
+between replicas, so keep this service at one replica unless session storage is later externalized.
 
 ### Railway deployment
 
@@ -157,7 +158,7 @@ client. Do not scale this single-session build to multiple replicas.
 2. Let Railway build from the included Dockerfile.
 3. Add `MCP_TRANSPORT=http` and `MCP_AUTH_TOKEN` in the service Variables panel.
 4. Add a persistent volume mounted at `/data` so animation outputs and the StykAnimate cache survive
-   restarts. The configured paths are `/data/outputs` and `/data/cache`.
+   restarts. The configured paths are `/data/outputs` and `/data/cache`. Set `PUBLIC_BASE_URL` to your Railway HTTPS domain if automatic signed download URLs are not generated.
 5. Confirm the service health check passes at `/healthz`. The MCP endpoint is
    `https://<your-railway-domain>/mcp`.
 6. Provide the endpoint and bearer token only to an MCP client that supports remote Streamable HTTP
