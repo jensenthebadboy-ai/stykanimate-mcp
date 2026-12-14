@@ -87,9 +87,9 @@ export async function startHttpMcp(createMcpServer) {
       const limiter=new Transform({transform(chunk,encoding,callback){
         total+=chunk.length;
         if(total>MAX_UPLOAD_BYTES) return callback(Object.assign(new Error('File exceeds the configured upload limit.'),{status:413}));
-        if(!validated&&header.length<16){header=Buffer.concat([header,chunk.subarray(0,16-header.length)]);if(header.length>=Math.min(16,total)){if(!validateHeader(ext,header)) return callback(Object.assign(new Error('File content does not match its extension.'),{status:415}));validated=true;}}
+        if(!validated&&header.length<16){header=Buffer.concat([header,chunk.subarray(0,16-header.length)]);if(header.length>=16){if(!validateHeader(ext,header)) return callback(Object.assign(new Error('File content does not match its extension.'),{status:415}));validated=true;}}
         callback(null,chunk);
-      }});
+      },flush(callback){if(!validated){if(!validateHeader(ext,header)) return callback(Object.assign(new Error('File content does not match its extension.'),{status:415}));validated=true;}callback();}});
       try {
         await pipeline(req,limiter,createWriteStream(tempPath,{flags:'wx',mode:0o600}));
         if(!total||!validated) throw Object.assign(new Error('Empty or invalid file.'),{status:415});
