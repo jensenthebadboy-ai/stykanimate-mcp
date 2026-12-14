@@ -133,3 +133,41 @@ npm run test:mcp    # a full stdio round trip with sound; needs ffmpeg
 
 GPL-3.0-or-later. This server runs and builds on [StykAnimate](https://github.com/filippocalippo/StykAnimate-App)
 (GPL-3.0-or-later), which it downloads at run time; it is not affiliated with the StykAnimate project.
+
+## Remote deployment (Railway / Streamable HTTP)
+
+The default remains the original local stdio transport. Set `MCP_TRANSPORT=http` to expose the
+server over the MCP Streamable HTTP protocol at `/mcp`. The HTTP endpoint requires a bearer token.
+
+### Required environment variables
+
+- `MCP_TRANSPORT=http`
+- `MCP_AUTH_TOKEN`: generate a unique random secret of at least 32 characters and set it in the
+  hosting provider's private Variables/Secrets panel. Never commit it to Git.
+- `PORT`: supplied automatically by Railway; the container defaults to 8080 locally.
+
+The public `/healthz` endpoint is intended only for platform health checks. All MCP methods at
+`/mcp` require `Authorization: Bearer <MCP_AUTH_TOKEN>`. The current remote adapter intentionally
+allows one active MCP client session per container; deploy a separate service/container for another
+client. Do not scale this single-session build to multiple replicas.
+
+### Railway deployment
+
+1. Create a Railway service from this repository and select the `railway-remote-http` branch.
+2. Let Railway build from the included Dockerfile.
+3. Add `MCP_TRANSPORT=http` and `MCP_AUTH_TOKEN` in the service Variables panel.
+4. Add a persistent volume mounted at `/data` so animation outputs and the StykAnimate cache survive
+   restarts. The configured paths are `/data/outputs` and `/data/cache`.
+5. Confirm the service health check passes at `/healthz`. The MCP endpoint is
+   `https://<your-railway-domain>/mcp`.
+6. Provide the endpoint and bearer token only to an MCP client that supports remote Streamable HTTP
+   with bearer authentication.
+
+The Railway deployment is not automatically connected to Grok. Confirm that the specific Grok client
+supports custom remote MCP servers and bearer-token headers before entering the endpoint.
+
+### Container notes
+
+The Docker image includes Node.js 22, Python 3.11, Playwright Chromium and FFmpeg. Video rendering is
+resource-intensive; set usage limits at the hosting provider and monitor memory, CPU and storage.
+
