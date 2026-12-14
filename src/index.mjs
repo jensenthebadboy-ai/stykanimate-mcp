@@ -178,10 +178,15 @@ tool('save_project', {
 await registerSkillPrompts(server);
 
 const shutdown = async () => { await session?.close(); process.exit(0); };
-process.stdin.on('close', shutdown);
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-await server.connect(new StdioServerTransport());
+if (process.env.MCP_TRANSPORT === 'http') {
+  const {startHttpMcp} = await import('./http.mjs');
+  await startHttpMcp(server);
+} else {
+  process.stdin.on('close', shutdown);
+  await server.connect(new StdioServerTransport());
+}
 // Fetch the app in the background so the first tool call does not wait for the download.
 ensureApp().catch(error => process.stderr.write(`[stykanimate-mcp] ${error.message}\n`));
