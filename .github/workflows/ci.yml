@@ -21,6 +21,35 @@ jobs:
       - run: node --check src/index.mjs && node --check src/http.mjs
       - run: npm test
       - run: docker build -t stykanimate-mcp:ci .
+      - name: Smoke-test the HTTP container
+        run: |
+          set -eu
+          docker run -d --rm --name stykanimate-ci -p 8080:8080 \
+            -e MCP_TRANSPORT=http \
+            -e MCP_AUTH_TOKEN=ci-test-token-with-more-than-32-characters \
+            -e STYK_OUTPUT_DIR=/tmp/outputs \
+            -e STYK_CACHE_DIR=/tmp/cache \
+            stykanimate-mcp:ci
+          trap 'docker stop stykanimate-ci >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = "1"
+          unauthorized=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -X POST http://127.0.0.1:8080/mcp \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}')
+          test "$unauthorized" = "401"
+          curl --fail --silent --show-error -D /tmp/stykanimate-mcp-headers -o /tmp/stykanimate-mcp-body \
+            -X POST http://127.0.0.1:8080/mcp \
+            -H 'Authorization: Bearer ci-test-token-with-more-than-32-characters' \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}'
+          grep -qi '^mcp-session-id:' /tmp/stykanimate-mcp-headers
       - name: Commit patched dependency lockfile
         if: github.event_name == 'push' && github.ref == 'refs/heads/railway-remote-http'
         run: |
