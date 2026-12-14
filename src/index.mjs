@@ -20,7 +20,8 @@ async function editor() {
   session ??= new AppSession();
   return {session, buildAnimation};
 }
-async function createMcpServer() {\n  const server = new McpServer({name: 'stykanimate', version: '0.1.0'});
+async function createMcpServer() {
+  const server = new McpServer({name: 'stykanimate', version: '0.1.0'});
 
 // One editor page: tool calls run one at a time.
 let queue = Promise.resolve();
@@ -175,7 +176,9 @@ tool('save_project', {
   inputSchema: {out: z.string().describe('Output path ending in .styk')},
 }, async ({out}) => text(await (await editor()).session.save(outputPath(out))));
 
-await registerSkillPrompts(server);\n  return server;\n}
+await registerSkillPrompts(server);
+  return server;
+}
 
 const shutdown = async () => { await session?.close(); process.exit(0); };
 process.on('SIGINT', shutdown);
