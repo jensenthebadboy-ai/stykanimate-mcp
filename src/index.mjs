@@ -142,7 +142,12 @@ tool('build_animation', {
   inputSchema: {spec, saveProject: z.string().optional().describe('Also save the project to this .styk path')},
 }, async ({spec, saveProject}) => {
   const {session, buildAnimation} = await editor();
-  const result = await buildAnimation(session, spec);
+  const safeSpec = process.env.MCP_TRANSPORT === 'http' ? {
+    ...spec,
+    cast: spec.cast.map(member => member.path ? {...member, path: inputPath(member.path)} : member),
+    audio: spec.audio?.map(clip => ({...clip, path: inputPath(clip.path)})),
+  } : spec;
+  const result = await buildAnimation(session, safeSpec);
   if (saveProject) result.saved = await session.save(outputPath(saveProject));
   return text(result);
 });
