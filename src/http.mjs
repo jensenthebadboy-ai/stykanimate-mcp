@@ -78,7 +78,7 @@ export async function startHttpMcp(createMcpServer) {
       const declared=Number(req.headers['content-length']);
       if(Number.isFinite(declared)&&declared>MAX_UPLOAD_BYTES) return sendJson(res,413,{error:'File exceeds the configured upload limit.'});
       const rawName=url.searchParams.get('name')||'upload.bin';
-      const originalName=path.basename(rawName.replaceAll('\\&apos;,'/')).replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100)||'upload.bin';
+      const originalName=path.basename(rawName.split(String.fromCharCode(92)).join('/')).replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100)||'upload.bin';
       const ext=path.extname(originalName).toLowerCase();
       if(!ALLOWED_EXTENSIONS.has(ext)) return sendJson(res,415,{error:'Unsupported file type. Allowed: MP3, WAV, OGG, M4A, PNG, JPG, WEBP, STYK, PIV and STK.'});
       const id=randomUUID(), finalName=id+ext, tempPath=path.join(uploadRoot,id+'.part'), finalPath=path.join(uploadRoot,finalName);
