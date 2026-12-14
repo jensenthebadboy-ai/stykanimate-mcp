@@ -3,12 +3,11 @@ import {randomUUID, timingSafeEqual} from 'node:crypto';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 
 const MAX_BODY = 5 * 1024 * 1024;
-const MAX_SESSIONS = 1; // This build intentionally supports one authenticated client/session.
+const MAX_SESSIONS = 5;
 const sessions = new Map();
 
 function authorized(req, secret) {
-  const header = req.headers.authorization || '';
-  const match = /^Bearer ([^\s]+)$/.exec(header);
+  const match = /^Bearer ([^\\s]+)$/.exec(req.headers.authorization || '');
   if (!match) return false;
   const supplied = Buffer.from(match[1]);
   const expected = Buffer.from(secret);
@@ -16,7 +15,8 @@ function authorized(req, secret) {
 }
 
 async function readJson(req) {
-  let size = 0, chunks = [];
+  let size = 0;
+  const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
     if (size > MAX_BODY) throw Object.assign(new Error('Request body too large'), {status: 413});
@@ -33,13 +33,13 @@ function sendJson(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-export async function startHttpMcp(mcpServer) {
+export async function startHttpMcp(createMcpServer) {
   const secret = process.env.MCP_AUTH_TOKEN;
   if (!secret || secret.length < 32) {
     throw new Error('MCP_AUTH_TOKEN is required and must contain at least 32 characters.');
   }
 
-  const server = createServer(async (req, res) => {
+  const httpServer = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/healthz') {
       return sendJson(res, 200, {ok: true, service: 'stykanimate-mcp'});
@@ -61,22 +61,24 @@ export async function startHttpMcp(mcpServer) {
       }
 
       const sid = req.headers['mcp-session-id'];
-      let entry = sid ? sessions.get(String(sid)) : undefined;
+      const entry = sid ? sessions.get(String(sid)) : undefined;
 
       if (!entry && !sid && req.method === 'POST' && body?.method === 'initialize') {
-        if (sessions.size >= MAX_SESSIONS) return sendJson(res, 503, {error: 'The single MCP client slot is already in use'});
-        let transport;
-        transport = new StreamableHTTPServerTransport({
+        if (sessions.size >= MAX_SESSIONS) return sendJson(res, 503, {error: 'Too many active MCP sessions'});
+        const mcpServer = await createMcpServer();
+        let newEntry;
+        const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
-          onsessioninitialized: id => sessions.set(id, {transport, lastActive: Date.now()}),
+          onsessioninitialized: id => sessions.set(id, newEntry),
         });
+        newEntry = {transport, mcpServer, lastActive: Date.now()};
         transport.onclose = () => {
           if (transport.sessionId) sessions.delete(transport.sessionId);
+          void mcpServer.close().catch(error => console.error('[stykanimate-mcp] MCP close:', error));
         };
         await mcpServer.connect(transport);
-        entry = {transport, lastActive: Date.now()};
         await transport.handleRequest(req, res, body);
-        if (transport.sessionId) sessions.set(transport.sessionId, entry);
+        if (transport.sessionId) sessions.set(transport.sessionId, newEntry);
         return;
       }
 
@@ -91,9 +93,9 @@ export async function startHttpMcp(mcpServer) {
 
   const port = Number(process.env.PORT || 8080);
   await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '0.0.0.0', resolve);
+    httpServer.once('error', reject);
+    httpServer.listen(port, '0.0.0.0', resolve);
   });
   console.error(`[stykanimate-mcp] Authenticated Streamable HTTP listening on 0.0.0.0:${port}/mcp`);
-  return server;
+  return httpServer;
 }
