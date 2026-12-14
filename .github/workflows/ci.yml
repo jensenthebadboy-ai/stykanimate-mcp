@@ -20,6 +20,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: node --check src/index.mjs && node --check src/http.mjs
       - run: npm test
+      - run: docker build -t stykanimate-mcp:ci .
       - name: Commit patched dependency lockfile
         if: github.event_name == 'push' && github.ref == 'refs/heads/railway-remote-http'
         run: |
